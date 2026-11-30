@@ -16,6 +16,7 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Collection;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryFolder;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryItem;
+use Immera\FilamentMediaLibrary\Support\MediaCompressor;
 use Livewire\Attributes\Url;
 use Spatie\MediaLibrary\Conversions\FileManipulator;
 use Spatie\PdfToImage\Pdf as PdfToImage;
@@ -248,6 +249,8 @@ class MediaLibrary extends Page
                         'uploaded_by_user_id' => auth()->id(),
                         'folder_id' => $this->folderId,
                     ]);
+
+                    app(MediaCompressor::class)->compress('public', $path);
 
                     $media = $item->addMediaFromDisk($path, 'public');
 

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryFolder;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryItem;
 use Immera\FilamentMediaLibrary\Pages\MediaLibrary;
+use Immera\FilamentMediaLibrary\Support\MediaCompressor;
 use Livewire\Component;
 
 class MediaPickerBrowser extends Component implements HasActions, HasSchemas
@@ -190,6 +191,8 @@ class MediaPickerBrowser extends Component implements HasActions, HasSchemas
                         'uploaded_by_user_id' => auth()->id(),
                         'folder_id' => $this->folderId,
                     ]);
+
+                    app(MediaCompressor::class)->compress('public', $path);
 
                     $media = $item->addMediaFromDisk($path, 'public');
 
