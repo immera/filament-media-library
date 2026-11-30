@@ -48,22 +48,37 @@ class OptimizeMediaCommand extends Command
 
         $stats = ['processed' => 0, 'compressed' => 0, 'converted' => 0, 'missing' => 0, 'failed' => 0, 'saved' => 0, 'files_removed' => 0];
 
-        $this->output->progressStart($query->count());
+        $bar = $this->output->createProgressBar($query->count());
+        $bar->setFormat(" %current%/%max% [%bar%] %percent:3s%%  %message%");
+        $bar->setRedrawFrequency(1);
+        $bar->setMessage('starting...');
+        $bar->start();
 
-        $query->each(function (Media $media) use ($compressor, $dryRun, $skipCompression, &$stats): void {
-            $this->output->progressAdvance();
+        $errors = [];
+
+        $query->each(function (Media $media) use ($compressor, $dryRun, $skipCompression, &$stats, &$errors, $bar): void {
+            // show what is being processed now (large files can take a while)
+            $bar->setMessage(\Illuminate\Support\Str::limit("#{$media->id} {$media->file_name}", 40));
+            $bar->display();
 
             try {
                 $this->optimize($media, $compressor, $dryRun, $skipCompression, $stats);
             } catch (Throwable $e) {
                 $stats['failed']++;
+                $errors[] = "media #{$media->id}: {$e->getMessage()}";
                 report($e);
-                $this->newLine();
-                $this->error("media #{$media->id}: {$e->getMessage()}");
             }
+
+            $bar->advance();
         }, 50);
 
-        $this->output->progressFinish();
+        $bar->setMessage('done');
+        $bar->finish();
+        $this->newLine(2);
+
+        foreach ($errors as $error) {
+            $this->error($error);
+        }
 
         $this->table(['', ''], [
             ['Media processed', $stats['processed']],

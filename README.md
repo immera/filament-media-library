@@ -147,7 +147,7 @@ php artisan media-library:optimize --skip-compression
 php artisan media-library:optimize --force
 ```
 
-The summary table shows media processed, originals compressed (and how many png -> jpg), obsolete files removed, missing and failed records, and the space saved on originals.
+While it runs it shows a single progress line that updates in place (`123/1200 [▓▓░░] 10%  #42 file.png`). Errors are listed after the run, not in the middle of the bar. The summary table shows media processed, originals compressed (and how many png -> jpg), obsolete files removed, missing and failed records, and the space saved on originals.
 
 > The command is irreversible and rewrites files and `media` rows. Always take a backup first and run `--dry-run`. The original png is deleted when it is converted to jpg.
 
