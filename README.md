@@ -8,7 +8,9 @@ A folder-based media library and picker field for [Filament](https://filamentphp
 - A `MediaPicker` form field (extends `ModalTableSelect`) for selecting media from within any Filament form/resource.
 - Folder tree organization on top of Spatie Media Library's `media` table.
 - Automatic PDF thumbnail placeholder generation.
-- Upload compression for images and (optionally) PDFs.
+- Upload compression for images and (optionally) PDFs, with opaque png -> jpg conversion.
+- Only one derived image per file (`thumb`), no unused conversions.
+- `media-library:optimize` command to compress and clean up existing media.
 
 ## Installation
 
@@ -64,13 +66,98 @@ MediaPicker::make('featured_image')
     ->acceptedFileTypes(['image/*']);
 ```
 
+## Upgrading to v2
+
+v2 is the version with upload compression and a lighter storage layout. Require it with:
+
+```bash
+composer require "immera/filament-media-library:2.x-dev"
+php artisan filament:assets
+```
+
+### What changes
+
+| | v1 | v2 |
+| --- | --- | --- |
+| Original file | stored as uploaded (can be huge) | compressed on upload: resized to max 2560px, metadata stripped, re-encoded (see [Upload compression](#upload-compression)) |
+| Opaque `.png` | stored as png | stored as **`.jpg`** (file name, extension and mime type change). Pngs with transparency stay png |
+| Conversions | `responsive`, `800`, `400` and `thumb` | **only `thumb`** (600x600 crop, used by the library grid, detail panel and picker) |
+| Files per upload | original + 3 conversions + a `responsive-images/` folder (dozens of files) | original + `conversions/<name>-thumb.jpg` |
+| Existing media | unchanged | cleaned up with `php artisan media-library:optimize` |
+
+Stored layout for each item, with the media id as folder:
+
+```
+storage/app/public/<media id>/<name>.jpg
+storage/app/public/<media id>/conversions/<name>-thumb.jpg
+```
+
+### Breaking changes
+
+- The `400`, `800` and `responsive` conversions no longer exist. If your app calls `$item->getUrl('400')`, `getFirstMediaUrl('library', '800')`, uses `->img()` / `srcset` or `responsive-images`, switch to the original (`$item->getUrl()`) or register your own conversion. `getUrl()` without arguments (the original) is unaffected.
+- Uploaded opaque pngs now end as `.jpg`. Anything that matches on the `.png` extension or mime type needs to account for that. Set `MEDIA_LIBRARY_PNG_TO_JPG=false` to keep png (it is then only palette-reduced when large).
+- Compression replaces the upload: the original full-size file is **not kept**.
+- Requires the `imagick` PHP extension for image compression. Without it images are stored untouched.
+
+### Upgrade steps
+
+1. Require v2 (above) and run `php artisan filament:assets`.
+2. Optional: publish and review the config: `php artisan vendor:publish --tag=filament-media-library-config`.
+3. **Back up** `storage/app/public` and the `media` table. The next command replaces files.
+4. Preview what would change, without touching anything:
+   ```bash
+   php artisan media-library:optimize --dry-run
+   ```
+5. Run it (it asks for confirmation; add `--force` to skip the prompt, e.g. in a deploy script):
+   ```bash
+   php artisan media-library:optimize
+   ```
+6. Optional: make sure a queue worker or `sync` is available, since a renamed file gets its thumb regenerated.
+
+### New command: `media-library:optimize`
+
+Brings existing library files in line with v2. For every media item in the library it:
+
+1. **Compresses the original** with the same rules as an upload (resize, re-encode, PDF if enabled). Opaque pngs become jpg: the file is renamed, and `file_name`, `mime_type` and `size` are updated in the `media` table.
+2. **Deletes the obsolete conversions**: `*-400.*`, `*-800.*`, `*-responsive.*` and the whole `responsive-images/` folder, and cleans `generated_conversions` / `responsive_images`.
+3. **Regenerates the `thumb`** when the file was renamed (or the thumb is missing).
+
+A file is only replaced when the result is smaller. Records whose file is missing on disk (for example a database dump restored without the storage folder) are skipped and counted. One failing record does not stop the run.
+
+| Option | Description |
+| --- | --- |
+| `--dry-run` | Report what would change (counts and space saved) without touching files or rows. |
+| `--id=ID` | Only these `media` ids (repeatable: `--id=12 --id=13`). Handy to test on one record first. |
+| `--skip-compression` | Only delete the obsolete conversions; leave the original files as they are. |
+| `--force` | Do not ask for confirmation. |
+
+Examples:
+
+```bash
+# see the impact first
+php artisan media-library:optimize --dry-run
+
+# try it on a single record
+php artisan media-library:optimize --id=42
+
+# only remove the unused v1 conversions, keep originals untouched
+php artisan media-library:optimize --skip-compression
+
+# full run in a deploy script
+php artisan media-library:optimize --force
+```
+
+The summary table shows media processed, originals compressed (and how many png -> jpg), obsolete files removed, missing and failed records, and the space saved on originals.
+
+> The command is irreversible and rewrites files and `media` rows. Always take a backup first and run `--dry-run`. The original png is deleted when it is converted to jpg.
+
 ## Upload compression
 
 Files uploaded through the media library (full page and picker modal) are compressed before being stored. **The compressed file replaces the upload; the original is not kept.** A file is only replaced when the result is smaller, and if compression fails for any reason the original is stored untouched.
 
 | Type | Behaviour | Default |
 | --- | --- | --- |
-| jpeg, png, webp | Downscaled to `max_dimension` (never upscaled), EXIF orientation applied then metadata stripped, re-encoded at `quality` (jpeg/webp). Format and extension are kept. Opaque pngs still bigger than `png_lossy_above` are reduced to a `png_colors` palette (lossy); pngs with real transparency stay lossless. | on |
+| jpeg, png, webp | Downscaled to `max_dimension` (never upscaled), EXIF orientation applied then metadata stripped, re-encoded at `quality` (jpeg/webp). **Opaque pngs are converted to jpg** (`png_to_jpg`). Pngs with real transparency stay png and, if still bigger than `png_lossy_above`, are never palette-reduced. | on |
 | pdf | Recompressed with Ghostscript. Needs the `gs` binary; silently skipped if it is not found. | **off** |
 | svg, gif, animated images, video, everything else | Never touched. | n/a |
 
@@ -96,7 +183,8 @@ php artisan vendor:publish --tag=filament-media-library-config
         'quality' => 85,            // jpeg/webp
         'max_bytes' => 10485760,    // soft target (10MB), null to disable
         'min_quality' => 60,
-        'png_lossy' => true,        // palette-reduce big opaque pngs (keeps .png)
+        'png_to_jpg' => true,       // opaque png -> jpg (transparent pngs stay png)
+        'png_lossy' => true,        // palette-reduce big opaque pngs that stay png (png_to_jpg off)
         'png_colors' => 256,
         'png_lossy_above' => 512000, // bytes
         'strip_metadata' => true,
@@ -119,6 +207,7 @@ MEDIA_LIBRARY_IMAGE_MAX_DIMENSION=2560
 MEDIA_LIBRARY_IMAGE_QUALITY=85
 MEDIA_LIBRARY_IMAGE_MAX_BYTES=10485760
 MEDIA_LIBRARY_IMAGE_MIN_QUALITY=60
+MEDIA_LIBRARY_PNG_TO_JPG=true
 MEDIA_LIBRARY_PNG_LOSSY=true
 MEDIA_LIBRARY_PNG_COLORS=256
 MEDIA_LIBRARY_PNG_LOSSY_ABOVE=512000
@@ -128,7 +217,7 @@ MEDIA_LIBRARY_PDF_PRESET=/ebook
 MEDIA_LIBRARY_PDF_TIMEOUT=120
 ```
 
-To use it in your own code, call `app(\Immera\FilamentMediaLibrary\Support\MediaCompressor::class)->compress('public', $path)`.
+To use it in your own code, call `$path = app(\Immera\FilamentMediaLibrary\Support\MediaCompressor::class)->compress('public', $path)`. It returns the final path, which has a different extension when an opaque png was converted to jpg.
 
 ## License
 

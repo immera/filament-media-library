@@ -9,17 +9,64 @@ use Symfony\Component\Process\Process;
 use Throwable;
 
 /**
- * Compresses an uploaded file in place (images and PDFs).
+ * Compresses an uploaded file (images and PDFs).
  * Never throws: on any failure the original file is left untouched.
  */
 class MediaCompressor
 {
     protected const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
 
-    public function compress(string $disk, string $path): void
+    /**
+     * Compress a file in place on a disk. Opaque pngs may be converted to jpg
+     * (see `png_to_jpg`), in which case the file is stored with a new extension.
+     *
+     * @return string the final path on the disk (differs from $path only when the extension changed)
+     */
+    public function compress(string $disk, string $path): string
+    {
+        $result = $this->compressToTemp($disk, $path);
+
+        if ($result === null) {
+            return $path;
+        }
+
+        $storage = Storage::disk($disk);
+        $finalPath = $path;
+
+        try {
+            if ($result['mime'] === 'image/jpeg' && $result['original_mime'] === 'image/png') {
+                $finalPath = preg_replace('/\.[^.\/]+$/', '', $path).'.jpg';
+            }
+
+            $out = fopen($result['file'], 'rb');
+            $storage->writeStream($finalPath, $out);
+            is_resource($out) && fclose($out);
+
+            if ($finalPath !== $path) {
+                $storage->delete($path);
+            }
+        } catch (Throwable $e) {
+            report($e);
+
+            return $path;
+        } finally {
+            @unlink($result['file']);
+        }
+
+        return $finalPath;
+    }
+
+    /**
+     * Compress a file from a disk into a temp file without touching the original.
+     * Returns null when nothing was gained, unsupported, or on failure. The caller
+     * must delete the returned temp file.
+     *
+     * @return array{file: string, mime: string, original_mime: string, original_size: int, size: int}|null
+     */
+    public function compressToTemp(string $disk, string $path): ?array
     {
         if (! config('filament-media-library.compression.enabled', true)) {
-            return;
+            return null;
         }
 
         $storage = Storage::disk($disk);
@@ -29,7 +76,7 @@ class MediaCompressor
             $mime = $storage->mimeType($path);
 
             if (! $this->supports($mime)) {
-                return;
+                return null;
             }
 
             $tmp = tempnam(sys_get_temp_dir(), 'fml');
@@ -40,17 +87,23 @@ class MediaCompressor
             $originalSize = filesize($tmp);
             $result = $this->compressFile($tmp, $mime);
 
-            if ($result !== null && filesize($result) > 0 && filesize($result) < $originalSize) {
-                $out = fopen($result, 'rb');
-                $storage->writeStream($path, $out);
-                is_resource($out) && fclose($out);
+            if ($result === null || filesize($result['file']) === 0 || filesize($result['file']) >= $originalSize) {
+                $result && @unlink($result['file']);
+
+                return null;
             }
 
-            if ($result !== null && $result !== $tmp) {
-                @unlink($result);
-            }
+            return [
+                'file' => $result['file'],
+                'mime' => $result['mime'],
+                'original_mime' => $mime,
+                'original_size' => $originalSize,
+                'size' => filesize($result['file']),
+            ];
         } catch (Throwable $e) {
             report($e);
+
+            return null;
         } finally {
             if ($tmp && file_exists($tmp)) {
                 @unlink($tmp);
@@ -68,19 +121,37 @@ class MediaCompressor
     }
 
     /**
-     * Compress a local file. Returns the path of the compressed file
-     * (a new temp file, or $file itself), or null when nothing was done.
+     * Keep a display name's extension in sync with the stored file.
      */
-    public function compressFile(string $file, string $mime): ?string
+    public function matchExtension(string $name, string $path): string
+    {
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+
+        if ($extension === '' || strcasecmp(pathinfo($name, PATHINFO_EXTENSION), $extension) === 0) {
+            return $name;
+        }
+
+        return pathinfo($name, PATHINFO_FILENAME).'.'.$extension;
+    }
+
+    /**
+     * Compress a local file. Returns the compressed temp file and its mime
+     * type, or null when nothing was done.
+     *
+     * @return array{file: string, mime: string}|null
+     */
+    public function compressFile(string $file, string $mime): ?array
     {
         if ($mime === 'application/pdf') {
-            return $this->compressPdf($file);
+            $out = $this->compressPdf($file);
+
+            return $out ? ['file' => $out, 'mime' => $mime] : null;
         }
 
         return $this->compressImage($file, $mime);
     }
 
-    protected function compressImage(string $file, string $mime): ?string
+    protected function compressImage(string $file, string $mime): ?array
     {
         if (! extension_loaded('imagick')) {
             return null;
@@ -91,7 +162,6 @@ class MediaCompressor
         $quality = min(100, max(1, (int) $config['quality']));
         $minQuality = min($quality, max(1, (int) ($config['min_quality'] ?? 60)));
         $maxBytes = $config['max_bytes'] ? (int) $config['max_bytes'] : null;
-        $lossy = $mime !== 'image/png';
 
         Imagick::setResourceLimit(Imagick::RESOURCETYPE_MEMORY, 256 * 1024 * 1024);
         Imagick::setResourceLimit(Imagick::RESOURCETYPE_MAP, 512 * 1024 * 1024);
@@ -112,6 +182,14 @@ class MediaCompressor
             if ($config['strip_metadata'] ?? true) {
                 $image->stripImage();
             }
+
+            // Opaque png -> jpg (much lighter). Pngs with real transparency stay png.
+            if ($mime === 'image/png' && ($config['png_to_jpg'] ?? false) && $this->isOpaque($image)) {
+                $mime = 'image/jpeg';
+                $image->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
+            }
+
+            $lossy = $mime !== 'image/png';
 
             $this->fit($image, $maxDimension);
 
@@ -138,7 +216,7 @@ class MediaCompressor
             $out = tempnam(sys_get_temp_dir(), 'fmlo');
             file_put_contents($out, $blob);
 
-            return $out;
+            return ['file' => $out, 'mime' => $mime];
         } finally {
             $image->clear();
         }

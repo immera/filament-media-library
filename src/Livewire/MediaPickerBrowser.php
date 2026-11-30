@@ -192,11 +192,15 @@ class MediaPickerBrowser extends Component implements HasActions, HasSchemas
                         'folder_id' => $this->folderId,
                     ]);
 
-                    app(MediaCompressor::class)->compress('public', $path);
+                    $compressor = app(MediaCompressor::class);
+                    $originalPath = $path;
+                    $path = $compressor->compress('public', $path);
 
                     $media = $item->addMediaFromDisk($path, 'public');
 
-                    if ($originalName = $originalNames[$path] ?? null) {
+                    if ($originalName = $originalNames[$originalPath] ?? null) {
+                        $originalName = $compressor->matchExtension($originalName, $path);
+
                         $media->usingFileName($originalName)
                             ->usingName(pathinfo($originalName, PATHINFO_FILENAME));
                     }

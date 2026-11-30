@@ -6,6 +6,7 @@ use Filament\Support\Assets\Css;
 use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
+use Immera\FilamentMediaLibrary\Commands\OptimizeMediaCommand;
 use Immera\FilamentMediaLibrary\Livewire\MediaPickerBrowser;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryItem;
 use Immera\FilamentMediaLibrary\Support\DocThumbnailGenerator;
@@ -37,6 +38,10 @@ class FilamentMediaLibraryServiceProvider extends ServiceProvider
         ]);
 
         $this->registerThumbnailGenerators();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([OptimizeMediaCommand::class]);
+        }
 
         $this->publishes([
             __DIR__.'/../config/filament-media-library.php' => config_path('filament-media-library.php'),

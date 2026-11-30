@@ -40,9 +40,6 @@ class MediaLibraryItem extends Model implements HasMedia
 
     public function registerMediaConversions(?Media $media = null): void
     {
-        $this->addMediaConversion('responsive')->withResponsiveImages();
-        $this->addMediaConversion('800')->width(800);
-        $this->addMediaConversion('400')->width(400);
         $this->addMediaConversion('thumb')->nonQueued()->fit(Fit::Crop, 600, 600);
     }
 

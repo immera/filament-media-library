@@ -19,7 +19,7 @@ return [
         'enabled' => env('MEDIA_LIBRARY_COMPRESSION', true),
 
         /*
-        | Images (jpeg, png, webp). The format and file extension are kept.
+        | Images (jpeg, png, webp). The format is kept, except opaque pngs -> jpg (see png_to_jpg).
         | Animated images, svg and gif are never touched.
         */
         'images' => [
@@ -37,6 +37,10 @@ return [
 
             // Lowest quality the max_bytes loop may reach before it starts reducing dimensions.
             'min_quality' => (int) env('MEDIA_LIBRARY_IMAGE_MIN_QUALITY', 60),
+
+            // Convert opaque pngs to jpg (much lighter; stored as .jpg). Pngs with real
+            // transparency (logos, cutouts) always stay png.
+            'png_to_jpg' => (bool) env('MEDIA_LIBRARY_PNG_TO_JPG', true),
 
             // Lossy png: reduce opaque pngs to a palette of `png_colors` (2-256) when they are
             // still bigger than `png_lossy_above` bytes. Keeps the .png extension. Pngs with
