@@ -32,6 +32,12 @@ class OptimizeMediaCommand extends Command
         if (! $dryRun && ! $this->option('force')) {
             $this->warn('This REPLACES the original files with compressed versions (png may become jpg) and deletes files. It cannot be undone.');
 
+            if (! $this->input->isInteractive()) {
+                $this->error('No interactive input available to answer the confirmation. Back up first, then re-run with --force (or use --dry-run to preview).');
+
+                return self::FAILURE;
+            }
+
             if (! $this->confirm('Did you back up the media storage and the media table, and do you want to continue?')) {
                 return self::FAILURE;
             }
