@@ -38,6 +38,13 @@ return [
             // Lowest quality the max_bytes loop may reach before it starts reducing dimensions.
             'min_quality' => (int) env('MEDIA_LIBRARY_IMAGE_MIN_QUALITY', 60),
 
+            // Lossy png: reduce opaque pngs to a palette of `png_colors` (2-256) when they are
+            // still bigger than `png_lossy_above` bytes. Keeps the .png extension. Pngs with
+            // transparency are never touched. Can cause banding on smooth gradients.
+            'png_lossy' => (bool) env('MEDIA_LIBRARY_PNG_LOSSY', true),
+            'png_colors' => (int) env('MEDIA_LIBRARY_PNG_COLORS', 256),
+            'png_lossy_above' => (int) env('MEDIA_LIBRARY_PNG_LOSSY_ABOVE', 500 * 1024),
+
             // Strip EXIF/metadata (orientation is applied first).
             'strip_metadata' => true,
         ],

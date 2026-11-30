@@ -70,7 +70,7 @@ Files uploaded through the media library (full page and picker modal) are compre
 
 | Type | Behaviour | Default |
 | --- | --- | --- |
-| jpeg, png, webp | Downscaled to `max_dimension` (never upscaled), EXIF orientation applied then metadata stripped, re-encoded at `quality` (jpeg/webp; png stays lossless). Format and extension are kept. | on |
+| jpeg, png, webp | Downscaled to `max_dimension` (never upscaled), EXIF orientation applied then metadata stripped, re-encoded at `quality` (jpeg/webp). Format and extension are kept. Opaque pngs still bigger than `png_lossy_above` are reduced to a `png_colors` palette (lossy); pngs with real transparency stay lossless. | on |
 | pdf | Recompressed with Ghostscript. Needs the `gs` binary; silently skipped if it is not found. | **off** |
 | svg, gif, animated images, video, everything else | Never touched. | n/a |
 
@@ -96,6 +96,9 @@ php artisan vendor:publish --tag=filament-media-library-config
         'quality' => 85,            // jpeg/webp
         'max_bytes' => 10485760,    // soft target (10MB), null to disable
         'min_quality' => 60,
+        'png_lossy' => true,        // palette-reduce big opaque pngs (keeps .png)
+        'png_colors' => 256,
+        'png_lossy_above' => 512000, // bytes
         'strip_metadata' => true,
     ],
     'pdf' => [
@@ -116,6 +119,9 @@ MEDIA_LIBRARY_IMAGE_MAX_DIMENSION=2560
 MEDIA_LIBRARY_IMAGE_QUALITY=85
 MEDIA_LIBRARY_IMAGE_MAX_BYTES=10485760
 MEDIA_LIBRARY_IMAGE_MIN_QUALITY=60
+MEDIA_LIBRARY_PNG_LOSSY=true
+MEDIA_LIBRARY_PNG_COLORS=256
+MEDIA_LIBRARY_PNG_LOSSY_ABOVE=512000
 MEDIA_LIBRARY_COMPRESS_PDF=false
 MEDIA_LIBRARY_GS_BINARY=gs
 MEDIA_LIBRARY_PDF_PRESET=/ebook

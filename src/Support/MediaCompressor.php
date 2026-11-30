@@ -118,6 +118,10 @@ class MediaCompressor
             for ($attempt = 0; $attempt < 10; $attempt++) {
                 $blob = $this->encode($image, $mime, $quality);
 
+                if ($mime === 'image/png') {
+                    $blob = $this->quantizePng($image, $blob, $config);
+                }
+
                 if ($maxBytes === null || strlen($blob) <= $maxBytes) {
                     break;
                 }
@@ -145,6 +149,45 @@ class MediaCompressor
         if (max($image->getImageWidth(), $image->getImageHeight()) > $maxDimension) {
             $image->thumbnailImage($maxDimension, $maxDimension, true);
         }
+    }
+
+    /**
+     * Lossy png: reduce to a palette (png8). Only for opaque pngs that are
+     * still larger than `png_lossy_above` after the lossless pass.
+     */
+    protected function quantizePng(Imagick $image, string $blob, array $config): string
+    {
+        $above = (int) ($config['png_lossy_above'] ?? 0);
+
+        if (! ($config['png_lossy'] ?? false) || strlen($blob) <= $above || ! $this->isOpaque($image)) {
+            return $blob;
+        }
+
+        $clone = clone $image;
+
+        try {
+            $clone->setImageAlphaChannel(Imagick::ALPHACHANNEL_REMOVE);
+            $clone->quantizeImage(max(2, min(256, (int) ($config['png_colors'] ?? 256))), Imagick::COLORSPACE_SRGB, 0, true, false);
+            $clone->setImageFormat('PNG8');
+            $clone->setImageCompressionQuality(95);
+            $lossy = $clone->getImagesBlob();
+
+            return strlen($lossy) < strlen($blob) ? $lossy : $blob;
+        } finally {
+            $clone->clear();
+        }
+    }
+
+    /** True when the image has no alpha channel or the channel is fully opaque. */
+    protected function isOpaque(Imagick $image): bool
+    {
+        if (! $image->getImageAlphaChannel()) {
+            return true;
+        }
+
+        $range = $image->getImageChannelRange(Imagick::CHANNEL_ALPHA);
+
+        return $range['minima'] >= $image->getQuantumRange()['quantumRangeLong'];
     }
 
     protected function encode(Imagick $image, string $mime, int $quality): string
