@@ -151,6 +151,15 @@ While it runs it shows a single progress line that updates in place (`123/1200 [
 
 > The command is irreversible and rewrites files and `media` rows. Always take a backup first and run `--dry-run`. The original png is deleted when it is converted to jpg.
 
+## Upload security
+
+Every upload (full page and picker) is re-checked on the server after it is received, independently of the form's `acceptedFileTypes`:
+
+- Files with an executable or browser-renderable extension (`php`, `phtml`, `phar`, `html`, `js`, ... in **any** dot-separated part of the name, so `shell.php.jpg` is rejected too) or MIME type are rejected and deleted.
+- SVG files are sanitized with [`enshrined/svg-sanitize`](https://github.com/darylldoyle/svg-sanitizer) (scripts, event handlers and external references are stripped). An SVG that cannot be sanitized is rejected.
+
+Also make sure your web server never executes scripts from the `storage/` directory.
+
 ## Upload compression
 
 Files uploaded through the media library (full page and picker modal) are compressed before being stored. **The compressed file replaces the upload; the original is not kept.** A file is only replaced when the result is smaller, and if compression fails for any reason the original is stored untouched.
@@ -159,7 +168,7 @@ Files uploaded through the media library (full page and picker modal) are compre
 | --- | --- | --- |
 | jpeg, png, webp | Downscaled to `max_dimension` (never upscaled), EXIF orientation applied then metadata stripped, re-encoded at `quality` (jpeg/webp). **Opaque pngs are converted to jpg** (`png_to_jpg`). Pngs with real transparency stay png and, if still bigger than `png_lossy_above`, are never palette-reduced. | on |
 | pdf | Recompressed with Ghostscript. Needs the `gs` binary; silently skipped if it is not found. | **off** |
-| svg, gif, animated images, video, everything else | Never touched. | n/a |
+| svg, gif, animated images, video, everything else | Never compressed (svg is still sanitized, see above). | n/a |
 
 Images require the `imagick` PHP extension (skipped without it). If `max_bytes` is set and the result is still larger, quality is lowered in steps down to `min_quality` and then dimensions are reduced until it fits.
 

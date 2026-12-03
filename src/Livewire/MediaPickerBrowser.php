@@ -8,6 +8,7 @@ use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Illuminate\Contracts\View\View;
@@ -16,6 +17,8 @@ use Immera\FilamentMediaLibrary\Models\MediaLibraryFolder;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryItem;
 use Immera\FilamentMediaLibrary\Pages\MediaLibrary;
 use Immera\FilamentMediaLibrary\Support\MediaCompressor;
+use Immera\FilamentMediaLibrary\Support\UploadGuard;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class MediaPickerBrowser extends Component implements HasActions, HasSchemas
@@ -27,14 +30,19 @@ class MediaPickerBrowser extends Component implements HasActions, HasSchemas
 
     public ?int $folderId = null;
     public string $search = '';
+    // Locked: these are set by the server in mount() and must not be editable from the browser
+    // (a tampered $acceptedFileTypes would widen the upload validation).
+    #[Locked]
     public bool $multiple = false;
 
     /** @var array<string> */
+    #[Locked]
     public array $acceptedFileTypes = [];
 
     /** @var array<int> */
     public array $selected = [];
 
+    #[Locked]
     public string $statePath = '';
 
     /**
@@ -186,7 +194,16 @@ class MediaPickerBrowser extends Component implements HasActions, HasSchemas
                 $newIds = [];
                 $originalNames = (array) ($data['file_names'] ?? []);
 
+                $guard = app(UploadGuard::class);
+                $rejected = 0;
+
                 foreach ((array) $data['files'] as $path) {
+                    if (! $guard->check('public', $path)) {
+                        $rejected++;
+
+                        continue;
+                    }
+
                     $item = MediaLibraryItem::create([
                         'uploaded_by_user_id' => auth()->id(),
                         'folder_id' => $this->folderId,
@@ -209,13 +226,24 @@ class MediaPickerBrowser extends Component implements HasActions, HasSchemas
                     $newIds[] = $item->getKey();
                 }
 
+                if ($rejected > 0) {
+                    Notification::make()
+                        ->danger()
+                        ->title(ucfirst(__('some files were rejected because their type is not allowed')))
+                        ->send();
+                }
+
+                if ($newIds === []) {
+                    return;
+                }
+
                 if ($this->multiple) {
                     $this->selected = [...$this->selected, ...$newIds];
 
                     return;
                 }
 
-                $this->selected = [$newIds[0] ?? null];
+                $this->selected = [$newIds[0]];
             });
     }
 
