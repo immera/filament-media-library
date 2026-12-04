@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryFolder;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryItem;
 use Immera\FilamentMediaLibrary\Support\MediaCompressor;
+use Immera\FilamentMediaLibrary\Support\UploadGuard;
 use Livewire\Attributes\Url;
 use Spatie\MediaLibrary\Conversions\FileManipulator;
 use Spatie\PdfToImage\Pdf as PdfToImage;
@@ -244,7 +245,16 @@ class MediaLibrary extends Page
             ->action(function (array $data): void {
                 $originalNames = (array) ($data['file_names'] ?? []);
 
+                $guard = app(UploadGuard::class);
+                $rejected = 0;
+
                 foreach ((array) $data['files'] as $path) {
+                    if (! $guard->check('public', $path)) {
+                        $rejected++;
+
+                        continue;
+                    }
+
                     $item = MediaLibraryItem::create([
                         'uploaded_by_user_id' => auth()->id(),
                         'folder_id' => $this->folderId,
@@ -264,6 +274,13 @@ class MediaLibrary extends Page
                     }
 
                     $media->toMediaCollection('library');
+                }
+
+                if ($rejected > 0) {
+                    Notification::make()
+                        ->danger()
+                        ->title(ucfirst(__('some files were rejected because their type is not allowed')))
+                        ->send();
                 }
             });
     }
