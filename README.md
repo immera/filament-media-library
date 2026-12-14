@@ -41,13 +41,9 @@ public function panel(Panel $panel): Panel
 }
 ```
 
-Publish Filament's assets so this package's compiled CSS is copied into your `public/` directory:
+No asset publishing is needed. The package ships a precompiled, self-contained stylesheet and serves it itself (route `filament-media-library/styles.css`, with a content-hash in the URL), so updating the package updates the styles. No Vite/Node setup is required either.
 
-```bash
-php artisan filament:assets
-```
-
-No Vite/Node setup is required for this — the package ships a precompiled, self-contained stylesheet and registers it with Filament directly. Re-run this command whenever you update the package. If your app's `composer.json` has a `post-autoload-dump` script calling `@php artisan filament:upgrade` (added by `filament:install`), this happens automatically on every `composer update`.
+> Coming from an earlier version that required `php artisan filament:assets`? The published copy in `public/css/immera/filament-media-library/` is no longer used and can be deleted.
 
 Optionally publish the default PDF thumbnail placeholder image to customize it:
 
@@ -72,7 +68,6 @@ v2 is the version with upload compression and a lighter storage layout. Require 
 
 ```bash
 composer require "immera/filament-media-library:2.x-dev"
-php artisan filament:assets
 ```
 
 ### What changes
@@ -101,7 +96,7 @@ storage/app/public/<media id>/conversions/<name>-thumb.jpg
 
 ### Upgrade steps
 
-1. Require v2 (above) and run `php artisan filament:assets`.
+1. Require v2 (above).
 2. Optional: publish and review the config: `php artisan vendor:publish --tag=filament-media-library-config`.
 3. **Back up** `storage/app/public` and the `media` table. The next command replaces files.
 4. Preview what would change, without touching anything:
