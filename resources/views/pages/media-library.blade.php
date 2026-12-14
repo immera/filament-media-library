@@ -379,7 +379,7 @@
                         <x-filament::button
                             wire:click="mountAction('deleteItem', { item: {{ $selectedItem->id }} })"
                             class="flex-1 justify-center"
-                            style="background-color: #3f3f46 !important; border-color: #3f3f46 !important;"
+                            style="background-color: #3f3f46 !important; border-color: #3f3f46 !important; color: #fff !important;"
                         >
                             {{ ucfirst(__('remove')) }}
                         </x-filament::button>
