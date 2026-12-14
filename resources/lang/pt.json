@@ -1,4 +1,5 @@
 {
+    "a folder cannot be moved into itself or its subfolders": "uma pasta não pode ser movida para dentro de si própria ou das suas subpastas",
     "add information to this file": "adicionar informações a este ficheiro",
     "alt text": "texto alternativo",
     "any files in the folder will not be deleted, but moved to the current folder.": "os ficheiros na pasta não serão eliminados, mas movidos para a pasta atual.",
@@ -23,6 +24,7 @@
     "move file": "mover ficheiro",
     "move file to": "mover ficheiro para",
     "move folder": "mover pasta",
+    "moved to": "movido para",
     "name": "nome",
     "name (a-z)": "nome (a-z)",
     "name (z-a)": "nome (z-a)",

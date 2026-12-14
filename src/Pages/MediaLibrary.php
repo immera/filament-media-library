@@ -440,6 +440,56 @@ class MediaLibrary extends Page
             });
     }
 
+    /**
+     * Drag and drop: move a file or a folder into another folder (null = root).
+     */
+    public function moveByDrop(string $type, int $id, ?int $targetFolderId): void
+    {
+        if (! config('filament-media-library.drag_and_drop', true)) {
+            return;
+        }
+
+        $target = $targetFolderId === null ? null : MediaLibraryFolder::find($targetFolderId);
+
+        if ($targetFolderId !== null && ! $target) {
+            return;
+        }
+
+        if ($type === 'item') {
+            $item = MediaLibraryItem::find($id);
+
+            if (! $item || $item->folder_id === $targetFolderId) {
+                return;
+            }
+
+            $item->update(['folder_id' => $targetFolderId]);
+        } elseif ($type === 'folder') {
+            $folder = MediaLibraryFolder::find($id);
+
+            if (! $folder || $folder->parent_id === $targetFolderId) {
+                return;
+            }
+
+            if ($targetFolderId !== null && ! array_key_exists($targetFolderId, $this->getFolderOptionsExcludingDescendants($id))) {
+                Notification::make()
+                    ->danger()
+                    ->title(ucfirst(__('a folder cannot be moved into itself or its subfolders')))
+                    ->send();
+
+                return;
+            }
+
+            $folder->update(['parent_id' => $targetFolderId]);
+        } else {
+            return;
+        }
+
+        Notification::make()
+            ->success()
+            ->title(ucfirst(__('moved to')).' '.($target?->name ?? __('root folder')))
+            ->send();
+    }
+
     public function moveItemAction(): Action
     {
         return Action::make('moveItem')

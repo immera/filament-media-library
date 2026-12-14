@@ -146,6 +146,16 @@ While it runs it shows a single progress line that updates in place (`123/1200 [
 
 > The command is irreversible and rewrites files and `media` rows. Always take a backup first and run `--dry-run`. The original png is deleted when it is converted to jpg.
 
+## Drag and drop
+
+On the media library page you can drag a file or a folder (one at a time) onto a folder tile, or onto a breadcrumb entry (including **Media** for the root), to move it. A folder cannot be moved into itself or its own subfolders. The existing **Move** action keeps working, and is the way to move items on touch devices.
+
+It is on by default. To turn it off, set `drag_and_drop` to `false` in the published config, or use the env var:
+
+```env
+MEDIA_LIBRARY_DRAG_AND_DROP=false
+```
+
 ## Upload security
 
 Every upload (full page and picker) is re-checked on the server after it is received, independently of the form's `acceptedFileTypes`:
