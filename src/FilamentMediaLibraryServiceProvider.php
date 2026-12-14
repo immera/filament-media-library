@@ -2,9 +2,11 @@
 
 namespace Immera\FilamentMediaLibrary;
 
-use Filament\Support\Assets\Css;
-use Filament\Support\Facades\FilamentAsset;
+use Filament\View\PanelsRenderHook;
+use Filament\Support\Facades\FilamentView;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use Immera\FilamentMediaLibrary\Commands\OptimizeMediaCommand;
 use Immera\FilamentMediaLibrary\Livewire\MediaPickerBrowser;
@@ -28,9 +30,7 @@ class FilamentMediaLibraryServiceProvider extends ServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'filament-media-library');
         $this->loadJsonTranslationsFrom(__DIR__.'/../resources/lang');
 
-        FilamentAsset::register([
-            Css::make('filament-media-library-styles', __DIR__.'/../resources/dist/filament-media-library.css'),
-        ], package: 'immera/filament-media-library');
+        $this->registerStyles();
 
         Livewire::component('filament-media-library-picker-browser', MediaPickerBrowser::class);
 
@@ -53,6 +53,29 @@ class FilamentMediaLibraryServiceProvider extends ServiceProvider
             __DIR__.'/../resources/images/doc-default.png' => storage_path('app/public/vendor/filament-media-library/doc-default.png'),
             __DIR__.'/../resources/images/zip-default.png' => storage_path('app/public/vendor/filament-media-library/zip-default.png'),
         ], 'filament-media-library-assets');
+    }
+
+    /**
+     * The stylesheet is served straight from the package (no `filament:assets` publish step),
+     * so updating the package updates the styles. The URL carries a content hash, which
+     * makes it safe to cache forever and busts the cache whenever the file changes.
+     */
+    protected function registerStyles(): void
+    {
+        $css = __DIR__.'/../resources/dist/filament-media-library.css';
+
+        Route::get('filament-media-library/styles.css', fn () => response()->file($css, [
+            'Content-Type' => 'text/css; charset=utf-8',
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+        ]))->name('filament-media-library.styles');
+
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::STYLES_AFTER,
+            fn (): HtmlString => new HtmlString(sprintf(
+                '<link rel="stylesheet" href="%s">',
+                e(route('filament-media-library.styles', ['v' => substr(md5_file($css) ?: '', 0, 12)])),
+            )),
+        );
     }
 
     protected function registerThumbnailGenerators(): void
