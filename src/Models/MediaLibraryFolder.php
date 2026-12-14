@@ -23,6 +23,22 @@ class MediaLibraryFolder extends Model
     }
 
     /**
+     * Full path of the folder, e.g. "Documents / 2024 / Invoices".
+     */
+    public function path(): string
+    {
+        $names = [];
+        $folder = $this;
+
+        while ($folder) {
+            array_unshift($names, $folder->name);
+            $folder = $folder->parent;
+        }
+
+        return implode(' / ', $names);
+    }
+
+    /**
      * @return HasMany<self, $this>
      */
     public function children(): HasMany

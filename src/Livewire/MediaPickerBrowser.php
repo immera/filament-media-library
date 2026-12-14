@@ -13,6 +13,7 @@ use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
+use Immera\FilamentMediaLibrary\Concerns\SearchesAcrossFolders;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryFolder;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryItem;
 use Immera\FilamentMediaLibrary\Pages\MediaLibrary;
@@ -25,6 +26,7 @@ class MediaPickerBrowser extends Component implements HasActions, HasSchemas
 {
     use InteractsWithActions;
     use InteractsWithSchemas;
+    use SearchesAcrossFolders;
 
     protected const LAST_FOLDER_SESSION_KEY = 'filament-media-library.picker.last-folder-id';
 
@@ -128,7 +130,7 @@ class MediaPickerBrowser extends Component implements HasActions, HasSchemas
     public function getFolders(): Collection
     {
         return MediaLibraryFolder::query()
-            ->where('parent_id', $this->folderId)
+            ->when(! $this->searchesEverywhere(), fn ($query) => $query->where('parent_id', $this->folderId))
             ->when(filled($this->search), fn ($query) => $query->where('name', 'like', "%{$this->search}%"))
             ->withCount(['children', 'items'])
             ->orderBy('name')
@@ -141,7 +143,7 @@ class MediaPickerBrowser extends Component implements HasActions, HasSchemas
     public function getItems(): Collection
     {
         return MediaLibraryItem::query()
-            ->where('folder_id', $this->folderId)
+            ->when(! $this->searchesEverywhere(), fn ($query) => $query->where('folder_id', $this->folderId))
             ->when(filled($this->search), fn ($query) => $query->where(function ($query) {
                 $query->where('caption', 'like', "%{$this->search}%")
                     ->orWhereHas('media', fn ($media) => $media->where('file_name', 'like', "%{$this->search}%"));
@@ -154,7 +156,7 @@ class MediaPickerBrowser extends Component implements HasActions, HasSchemas
                     }
                 })
             ))
-            ->with(['media', 'tags'])
+            ->with(['media', 'tags', 'folder'])
             ->latest()
             ->get();
     }

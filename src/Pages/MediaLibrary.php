@@ -14,6 +14,7 @@ use Filament\Pages\Page;
 use Filament\Panel;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Collection;
+use Immera\FilamentMediaLibrary\Concerns\SearchesAcrossFolders;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryFolder;
 use Immera\FilamentMediaLibrary\Models\MediaLibraryItem;
 use Immera\FilamentMediaLibrary\Support\MediaCompressor;
@@ -25,6 +26,8 @@ use Throwable;
 
 class MediaLibrary extends Page
 {
+    use SearchesAcrossFolders;
+
     protected string $view = 'filament-media-library::pages.media-library';
 
     #[Url(as: 'folder')]
@@ -164,7 +167,7 @@ class MediaLibrary extends Page
     public function getFolders(): Collection
     {
         return MediaLibraryFolder::query()
-            ->where('parent_id', $this->folderId)
+            ->when(! $this->searchesEverywhere(), fn ($query) => $query->where('parent_id', $this->folderId))
             ->when(filled($this->search), fn ($query) => $query->where('name', 'like', "%{$this->search}%"))
             ->withCount(['children', 'items'])
             ->orderBy('name')
@@ -177,12 +180,12 @@ class MediaLibrary extends Page
     public function getItems(): Collection
     {
         $query = MediaLibraryItem::query()
-            ->where('folder_id', $this->folderId)
+            ->when(! $this->searchesEverywhere(), fn ($query) => $query->where('folder_id', $this->folderId))
             ->when(filled($this->search), fn ($query) => $query->where(function ($query) {
                 $query->where('caption', 'like', "%{$this->search}%")
                     ->orWhereHas('media', fn ($media) => $media->where('file_name', 'like', "%{$this->search}%"));
             }))
-            ->with(['media', 'tags']);
+            ->with(['media', 'tags', 'folder']);
 
         $items = match ($this->sort) {
             'oldest' => $query->oldest()->get(),

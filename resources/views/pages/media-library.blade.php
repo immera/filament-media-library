@@ -3,11 +3,12 @@
         $breadcrumbs = $this->getBreadcrumbFolders();
         $folders = $this->getFolders();
         $items = $this->getItems();
+        $sections = $this->getItemSections($items);
         $selectedItem = $this->getSelectedItem();
     @endphp
 
-    <div class="flex items-start gap-6">
-        <div class="min-w-0 flex-1">
+    <div class="flex flex-col gap-6 lg:h-[calc(100dvh-13rem)] lg:min-h-[28rem] lg:-m-1 lg:flex-row lg:items-stretch lg:overflow-hidden lg:p-1">
+        <div class="flex min-w-0 flex-1 flex-col lg:min-h-0">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <nav class="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
                     <button
@@ -41,15 +42,52 @@
                 </nav>
 
                 <div class="flex items-center gap-2">
-                    <div class="w-48">
-                        <x-filament::input.wrapper>
-                            <x-filament::input
-                                type="text"
-                                wire:model.live.debounce.300ms="search"
-                                :placeholder="__('Enter a term to search')"
-                            />
-                        </x-filament::input.wrapper>
+                    <div
+                        role="search"
+                        class="group relative w-72 transition-[width] duration-200 ease-out focus-within:w-96 motion-reduce:transition-none"
+                    >
+                        <x-heroicon-m-magnifying-glass
+                            class="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400 transition-colors duration-200 group-focus-within:text-primary-500"
+                        />
+
+                        <input
+                            type="text"
+                            wire:model.live.debounce.300ms="search"
+                            x-on:keydown.escape="$wire.set('search', '')"
+                            placeholder="{{ __('Enter a term to search') }}"
+                            aria-label="{{ __('Enter a term to search') }}"
+                            autocomplete="off"
+                            spellcheck="false"
+                            class="h-9 w-full rounded-lg border-0 bg-gray-950/5 pe-9 ps-9 text-sm text-gray-950 outline-none ring-1 ring-transparent transition duration-200 placeholder:text-gray-500 hover:bg-gray-950/10 focus:bg-white focus:ring-2 focus:ring-primary-500/70 motion-reduce:transition-none dark:bg-white/10 dark:text-white dark:placeholder:text-gray-400 dark:hover:bg-white/15 dark:focus:bg-white/5"
+                        />
+
+                        @if (filled($search))
+                            <button
+                                type="button"
+                                wire:click="$set('search', '')"
+                                aria-label="{{ __('Clear search') }}"
+                                class="absolute end-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
+                            >
+                                <x-heroicon-m-x-circle class="h-4 w-4" />
+                            </button>
+                        @endif
                     </div>
+
+                    @if ($this->resultsSpanFolders($items))
+                        <button
+                            type="button"
+                            wire:click="$toggle('groupByFolder')"
+                            aria-pressed="{{ $this->groupByFolder ? 'true' : 'false' }}"
+                            @class([
+                                'flex h-9 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium ring-1 transition',
+                                'bg-primary-50 text-primary-700 ring-primary-600/30 dark:bg-primary-500/10 dark:text-primary-300 dark:ring-primary-400/30' => $this->groupByFolder,
+                                'bg-white text-gray-700 ring-gray-950/10 hover:bg-gray-50 dark:bg-white/5 dark:text-gray-300 dark:ring-white/20 dark:hover:bg-white/10' => ! $this->groupByFolder,
+                            ])
+                        >
+                            <x-heroicon-m-rectangle-group class="h-4 w-4 shrink-0" />
+                            <span>{{ __('Group by folder') }}</span>
+                        </button>
+                    @endif
 
                     <x-filament::input.wrapper>
                         <x-filament::input.select wire:model.live="sort">
@@ -62,7 +100,7 @@
                 </div>
             </div>
 
-            <div class="mt-6 space-y-8">
+            <div class="mt-6 space-y-8 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pb-4 lg:pe-2">
                 @if ($folders->isNotEmpty())
                     <div class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(135px,135px))]">
                         @foreach ($folders as $folder)
@@ -117,6 +155,7 @@
                                     {{ $folder->name }}
                                 </p>
 
+
                                 <p class="text-xs text-gray-500 dark:text-gray-400">
                                     @if (($folder->children_count + $folder->items_count) === 0)
                                         {{ ucfirst(__('this folder is empty')) }}
@@ -129,50 +168,76 @@
                     </div>
                 @endif
 
-                @if ($items->isNotEmpty())
-                    <div class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(135px,135px))]">
-                        @foreach ($items as $item)
-                            @php
-                                $thumb = $item->getFirstMediaUrl('library', 'thumb');
-                                $mimeType = $item->getFirstMedia('library')?->mime_type;
-                            @endphp
-
-                            <button
-                                type="button"
-                                wire:key="item-{{ $item->id }}"
-                                wire:click="selectItem({{ $item->id }})"
-                                class="flex flex-col items-start gap-1 text-start"
-                            >
-                                <div
-                                    @class([
-                                        'flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-gray-50 dark:bg-white/5',
-                                        'ring-2 ring-primary-500' => $selectedItem?->id === $item->id,
-                                    ])
-                                >
-                                    @if ($thumb)
-                                        <img
-                                            src="{{ $thumb }}"
-                                            alt="{{ $item->alt_text }}"
-                                            class="h-full w-full object-cover"
-                                        />
-                                    @elseif ($mimeType === 'application/pdf')
-                                        @include('filament-media-library::pages.partials.pdf-preview', ['big' => false])
-                                    @else
-                                        <x-heroicon-o-document class="h-10 w-10 text-gray-400" />
-                                    @endif
+                @foreach ($sections as $section)
+                    <section wire:key="section-{{ $loop->index }}-{{ $section['title'] }}" class="space-y-3">
+                        @if ($section['title'] !== null)
+                            <div class="space-y-3 pt-2">
+                                <hr class="border-gray-200 dark:border-white/10" />
+                                <div class="flex items-center gap-2">
+                                    <x-heroicon-m-folder class="h-4 w-4 shrink-0 text-gray-400" />
+                                    <h3 class="truncate text-sm font-semibold text-gray-950 dark:text-white">{{ $section['title'] }}</h3>
+                                    <span class="text-xs text-gray-500 dark:text-gray-400">{{ $section['count'] }}</span>
                                 </div>
+                            </div>
+                        @endif
 
-                                <p class="w-full truncate text-sm font-medium text-gray-950 dark:text-white">
-                                    {{ $item->caption ?: $item->fileName }}
-                                </p>
+                        <div class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(135px,135px))]">
+                            @foreach ($section['items'] as $item)
+                                    @php
+                                        $thumb = $item->getFirstMediaUrl('library', 'thumb');
+                                        $mimeType = $item->getFirstMedia('library')?->mime_type;
+                                    @endphp
 
-                                <p class="text-xs text-gray-500 dark:text-gray-400">
-                                    {{ $item->getFirstMedia('library')?->human_readable_size }}
-                                </p>
-                            </button>
-                        @endforeach
-                    </div>
-                @endif
+                                    <button
+                                        type="button"
+                                        wire:key="item-{{ $item->id }}"
+                                        wire:click="selectItem({{ $item->id }})"
+                                        class="flex flex-col items-start gap-1 text-start"
+                                    >
+                                        <div
+                                            @class([
+                                                'flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-gray-50 dark:bg-white/5',
+                                                'ring-2 ring-primary-500' => $selectedItem?->id === $item->id,
+                                            ])
+                                        >
+                                            @if ($thumb)
+                                                <img
+                                                    src="{{ $thumb }}"
+                                                    alt="{{ $item->alt_text }}"
+                                                    class="h-full w-full object-cover"
+                                                />
+                                            @elseif ($mimeType === 'application/pdf')
+                                                @include('filament-media-library::pages.partials.pdf-preview', ['big' => false])
+                                            @else
+                                                <x-heroicon-o-document class="h-10 w-10 text-gray-400" />
+                                            @endif
+                                        </div>
+
+                                        @php
+                                        $folderPrefix = $this->folderPrefix($item);
+                                        @endphp
+                                        <p
+                                            class="w-full truncate text-sm font-medium text-gray-950 dark:text-white"
+                                            title="{{ $item->caption ?: $item->fileName }}"
+                                        >
+                                            {{ $item->caption ?: $item->fileName }}
+                                        </p>
+
+                                        @if ($folderPrefix)
+                                            <p class="w-full truncate text-xs text-gray-500 dark:text-gray-400" title="{{ $item->folder->path() }}">
+                                                {{ $folderPrefix }}
+                                            </p>
+                                        @endif
+
+
+                                        <p class="text-xs text-gray-500 dark:text-gray-400">
+                                            {{ $item->getFirstMedia('library')?->human_readable_size }}
+                                        </p>
+                                    </button>
+                            @endforeach
+                        </div>
+                    </section>
+                @endforeach
 
                 @if ($folders->isEmpty() && $items->isEmpty())
                     <div class="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-300 py-16 dark:border-white/10">
@@ -194,40 +259,42 @@
 
             <aside
                 wire:key="item-details-{{ $selectedItem->id }}"
-                class="w-full shrink-0 space-y-6 rounded-xl bg-[#27272a] p-6 lg:w-80"
+                class="flex w-full shrink-0 flex-col gap-4 rounded-xl bg-[#27272a] p-4 lg:h-full lg:w-80 lg:overflow-y-auto lg:overscroll-contain"
             >
-                <div class="relative aspect-square w-full overflow-hidden rounded-lg bg-[#3f3f46]">
-                    @if ($selectedThumb)
-                        <img
-                            src="{{ $selectedThumb }}"
-                            alt="{{ $selectedItem->alt_text }}"
-                            class="h-full w-full object-contain"
-                        />
-                    @elseif ($selectedMedia?->mime_type === 'application/pdf')
-                        @include('filament-media-library::pages.partials.pdf-preview', ['big' => true])
-                    @else
-                        <div class="flex h-full w-full items-center justify-center">
-                            <x-heroicon-o-document class="h-16 w-16 text-gray-300" />
-                        </div>
-                    @endif
+                <div class="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-[#3f3f46]">
+                    <div class="relative h-full w-full">
+                        @if ($selectedThumb)
+                            <img
+                                src="{{ $selectedThumb }}"
+                                alt="{{ $selectedItem->alt_text }}"
+                                class="block h-full w-full object-cover"
+                            />
+                        @elseif ($selectedMedia?->mime_type === 'application/pdf')
+                            @include('filament-media-library::pages.partials.pdf-preview', ['big' => true])
+                        @else
+                            <div class="flex h-full w-full items-center justify-center">
+                                <x-heroicon-o-document class="h-16 w-16 text-gray-300" />
+                            </div>
+                        @endif
 
-                    <button
-                        type="button"
-                        wire:click="mountAction('regenerateItem', { item: {{ $selectedItem->id }} })"
-                        title="{{ ucfirst(__('regenerate')) }}"
-                        class="absolute end-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#3f3f46] text-white hover:opacity-80"
-                    >
-                        <x-heroicon-m-arrow-path class="h-4 w-4" />
-                    </button>
+                        <button
+                            type="button"
+                            wire:click="mountAction('regenerateItem', { item: {{ $selectedItem->id }} })"
+                            title="{{ ucfirst(__('regenerate')) }}"
+                            class="absolute end-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#3f3f46]/90 text-white backdrop-blur hover:opacity-80"
+                        >
+                            <x-heroicon-m-arrow-path class="h-4 w-4" />
+                        </button>
 
-                    <button
-                        type="button"
-                        wire:click="closeItem"
-                        title="{{ ucfirst(__('close')) }}"
-                        class="absolute start-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#3f3f46] text-white hover:opacity-80"
-                    >
-                        <x-heroicon-m-x-mark class="h-4 w-4" />
-                    </button>
+                        <button
+                            type="button"
+                            wire:click="closeItem"
+                            title="{{ ucfirst(__('close')) }}"
+                            class="absolute start-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#3f3f46]/90 text-white backdrop-blur hover:opacity-80"
+                        >
+                            <x-heroicon-m-x-mark class="h-4 w-4" />
+                        </button>
+                    </div>
                 </div>
 
                 <div>
@@ -240,11 +307,11 @@
                 </div>
 
                 <div>
-                    <p class="mb-2 text-sm font-semibold uppercase tracking-wide text-white">
+                    <p class="mb-1.5 text-sm font-semibold uppercase tracking-wide text-white">
                         {{ __('information') }}
                     </p>
 
-                    <dl class="space-y-2 text-sm">
+                    <dl class="space-y-1.5 text-sm">
                         <div class="flex items-center justify-between gap-2">
                             <dt class="text-gray-400">{{ ucfirst(__('uploaded by')) }}</dt>
                             <dd class="font-medium text-white">{{ $selectedItem->user?->name ?? '—' }}</dd>
@@ -268,45 +335,36 @@
                     </dl>
                 </div>
 
-                <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                        <p class="text-sm font-semibold uppercase tracking-wide text-white">{{ __('edit') }}</p>
-                        <p class="text-sm text-gray-400">
-                            {{ ucfirst(__('add information to this file')) }}
-                        </p>
-                    </div>
-
+                <div class="space-y-2">
                     <button
                         type="button"
                         wire:click="mountAction('editItem', { item: {{ $selectedItem->id }} })"
                         title="{{ ucfirst(__('edit information')) }}"
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3f3f46] text-white hover:opacity-80"
+                        class="flex w-full items-center justify-between gap-3 rounded-xl bg-white/5 px-3 py-2.5 text-start transition duration-150 hover:bg-white/10 active:scale-[0.99] motion-reduce:transition-none"
                     >
-                        <x-heroicon-m-pencil-square class="h-4 w-4" />
+                        <span class="min-w-0">
+                            <span class="block text-sm font-semibold text-white">{{ ucfirst(__('edit')) }}</span>
+                            <span class="block truncate text-xs text-gray-400">{{ ucfirst(__('add information to this file')) }}</span>
+                        </span>
+                        <x-heroicon-m-pencil-square class="h-4 w-4 shrink-0 text-gray-400" />
                     </button>
-                </div>
-
-                <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                        <p class="text-sm font-semibold uppercase tracking-wide text-white">{{ __('move file to') }}</p>
-                        <p class="truncate text-sm text-gray-400">
-                            {{ ucfirst(__('currently in')) }} {{ $selectedItem->folder?->name ?? ucfirst(__('root folder')) }}
-                        </p>
-                    </div>
 
                     <button
                         type="button"
                         wire:click="mountAction('moveItem', { item: {{ $selectedItem->id }} })"
                         title="{{ ucfirst(__('move file')) }}"
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3f3f46] text-white hover:opacity-80"
+                        class="flex w-full items-center justify-between gap-3 rounded-xl bg-white/5 px-3 py-2.5 text-start transition duration-150 hover:bg-white/10 active:scale-[0.99] motion-reduce:transition-none"
                     >
-                        <x-heroicon-m-arrows-right-left class="h-4 w-4" />
+                        <span class="min-w-0">
+                            <span class="block text-sm font-semibold text-white">{{ ucfirst(__('move file to')) }}</span>
+                            <span class="block truncate text-xs text-gray-400">{{ ucfirst(__('currently in')) }} {{ $selectedItem->folder?->name ?? ucfirst(__('root folder')) }}</span>
+                        </span>
+                        <x-heroicon-m-arrows-right-left class="h-4 w-4 shrink-0 text-gray-400" />
                     </button>
                 </div>
 
-                <div>
-                    <p class="mb-2 text-sm font-semibold text-white">{{ ucfirst(__('actions')) }}</p>
 
+                <div class="mt-auto">
                     <div class="flex items-center gap-2">
                         <x-filament::button
                             tag="a"
