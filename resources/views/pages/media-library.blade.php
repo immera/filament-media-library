@@ -7,13 +7,20 @@
         $selectedItem = $this->getSelectedItem();
     @endphp
 
-    <div class="flex flex-col gap-6 lg:h-[calc(100dvh-13rem)] lg:min-h-[28rem] lg:-m-1 lg:flex-row lg:items-stretch lg:overflow-hidden lg:p-1">
+    <div
+        x-data="{ drag: null, over: null }"
+        class="flex flex-col gap-6 lg:h-[calc(100dvh-13rem)] lg:min-h-[28rem] lg:-m-1 lg:flex-row lg:items-stretch lg:overflow-hidden lg:p-1"
+    >
         <div class="flex min-w-0 flex-1 flex-col lg:min-h-0">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <nav class="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
                     <button
                         type="button"
                         wire:click="openFolder(null)"
+                        x-on:dragover.prevent="if (drag && !(drag.type === 'folder' && drag.id === null)) { over = 'root' }"
+x-on:dragleave="if (over === 'root') over = null"
+x-on:drop.prevent="if (drag && over === 'root') { $wire.moveByDrop(drag.type, drag.id, null) }; drag = null; over = null"
+                        x-bind:class="over === 'root' && 'bg-primary-500/20 ring-2 ring-primary-500'"
                         @class([
                             'flex items-center gap-1 rounded-md px-2 py-1 font-medium hover:bg-gray-100 dark:hover:bg-white/5',
                             'text-gray-950 dark:text-white' => $breadcrumbs->isEmpty(),
@@ -30,6 +37,10 @@
                         <button
                             type="button"
                             wire:click="openFolder({{ $crumb->id }})"
+                            x-on:dragover.prevent="if (drag && !(drag.type === 'folder' && drag.id === {{ $crumb->id }})) { over = 'crumb-{{ $crumb->id }}' }"
+x-on:dragleave="if (over === 'crumb-{{ $crumb->id }}') over = null"
+x-on:drop.prevent="if (drag && over === 'crumb-{{ $crumb->id }}') { $wire.moveByDrop(drag.type, drag.id, {{ $crumb->id }}) }; drag = null; over = null"
+                            x-bind:class="over === 'crumb-{{ $crumb->id }}' && 'bg-primary-500/20 ring-2 ring-primary-500'"
                             @class([
                                 'rounded-md px-2 py-1 font-medium hover:bg-gray-100 dark:hover:bg-white/5',
                                 'text-gray-950 dark:text-white' => $loop->last,
@@ -104,8 +115,21 @@
                 @if ($folders->isNotEmpty())
                     <div class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(135px,135px))]">
                         @foreach ($folders as $folder)
-                            <div wire:key="folder-{{ $folder->id }}" class="flex flex-col items-start gap-1">
-                                <div class="relative flex aspect-square w-full items-center justify-center rounded-lg bg-gray-50 dark:bg-white/5">
+                            <div
+                                wire:key="folder-{{ $folder->id }}"
+                                draggable="true"
+                                x-on:dragstart="drag = { type: 'folder', id: {{ $folder->id }} }; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', 'folder:{{ $folder->id }}')"
+                                x-on:dragend="drag = null; over = null"
+                                x-bind:class="drag && drag.type === 'folder' && drag.id === {{ $folder->id }} && 'opacity-40'"
+                                class="flex flex-col items-start gap-1 transition-opacity duration-150"
+                            >
+                                <div
+                                    x-on:dragover.prevent="if (drag && !(drag.type === 'folder' && drag.id === {{ $folder->id }})) { over = 'folder-{{ $folder->id }}' }"
+x-on:dragleave="if (over === 'folder-{{ $folder->id }}') over = null"
+x-on:drop.prevent="if (drag && over === 'folder-{{ $folder->id }}') { $wire.moveByDrop(drag.type, drag.id, {{ $folder->id }}) }; drag = null; over = null"
+                                    x-bind:class="over === 'folder-{{ $folder->id }}' && 'bg-primary-500/20 ring-2 ring-primary-500'"
+                                    class="relative flex aspect-square w-full items-center justify-center rounded-lg bg-gray-50 transition duration-150 dark:bg-white/5"
+                                >
                                     <button
                                         type="button"
                                         wire:click="openFolder({{ $folder->id }})"
@@ -188,11 +212,18 @@
                                         $mimeType = $item->getFirstMedia('library')?->mime_type;
                                     @endphp
 
+                                    <div
+                                        wire:key="item-{{ $item->id }}"
+                                        draggable="true"
+                                        x-on:dragstart="drag = { type: 'item', id: {{ $item->id }} }; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', 'item:{{ $item->id }}')"
+                                        x-on:dragend="drag = null; over = null"
+                                        x-bind:class="drag && drag.type === 'item' && drag.id === {{ $item->id }} && 'opacity-40'"
+                                        class="transition-opacity duration-150"
+                                    >
                                     <button
                                         type="button"
-                                        wire:key="item-{{ $item->id }}"
                                         wire:click="selectItem({{ $item->id }})"
-                                        class="flex flex-col items-start gap-1 text-start"
+                                        class="flex w-full flex-col items-start gap-1 text-start"
                                     >
                                         <div
                                             @class([
@@ -234,6 +265,7 @@
                                             {{ $item->getFirstMedia('library')?->human_readable_size }}
                                         </p>
                                     </button>
+                                    </div>
                             @endforeach
                         </div>
                     </section>
