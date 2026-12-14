@@ -41,13 +41,9 @@ public function panel(Panel $panel): Panel
 }
 ```
 
-Publish Filament's assets so this package's compiled CSS is copied into your `public/` directory:
+No asset publishing is needed. The package ships a precompiled, self-contained stylesheet and serves it itself (route `filament-media-library/styles.css`, with a content-hash in the URL), so updating the package updates the styles. No Vite/Node setup is required either.
 
-```bash
-php artisan filament:assets
-```
-
-No Vite/Node setup is required for this — the package ships a precompiled, self-contained stylesheet and registers it with Filament directly. Re-run this command whenever you update the package. If your app's `composer.json` has a `post-autoload-dump` script calling `@php artisan filament:upgrade` (added by `filament:install`), this happens automatically on every `composer update`.
+> Coming from an earlier version that required `php artisan filament:assets`? The published copy in `public/css/immera/filament-media-library/` is no longer used and can be deleted.
 
 Optionally publish the default PDF thumbnail placeholder image to customize it:
 
@@ -72,7 +68,6 @@ v2 is the version with upload compression and a lighter storage layout. Require 
 
 ```bash
 composer require "immera/filament-media-library:2.x-dev"
-php artisan filament:assets
 ```
 
 ### What changes
@@ -101,7 +96,7 @@ storage/app/public/<media id>/conversions/<name>-thumb.jpg
 
 ### Upgrade steps
 
-1. Require v2 (above) and run `php artisan filament:assets`.
+1. Require v2 (above).
 2. Optional: publish and review the config: `php artisan vendor:publish --tag=filament-media-library-config`.
 3. **Back up** `storage/app/public` and the `media` table. The next command replaces files.
 4. Preview what would change, without touching anything:
@@ -150,6 +145,16 @@ php artisan media-library:optimize --force
 While it runs it shows a single progress line that updates in place (`123/1200 [▓▓░░] 10%  #42 file.png`). Errors are listed after the run, not in the middle of the bar. The summary table shows media processed, originals compressed (and how many png -> jpg), obsolete files removed, missing and failed records, and the space saved on originals.
 
 > The command is irreversible and rewrites files and `media` rows. Always take a backup first and run `--dry-run`. The original png is deleted when it is converted to jpg.
+
+## Drag and drop
+
+On the media library page you can drag a file or a folder (one at a time) onto a folder tile, or onto a breadcrumb entry (including **Media** for the root), to move it. A folder cannot be moved into itself or its own subfolders. The existing **Move** action keeps working, and is the way to move items on touch devices.
+
+It is on by default. To turn it off, set `drag_and_drop` to `false` in the published config, or use the env var:
+
+```env
+MEDIA_LIBRARY_DRAG_AND_DROP=false
+```
 
 ## Upload security
 

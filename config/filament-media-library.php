@@ -71,4 +71,17 @@ return [
             'timeout' => (int) env('MEDIA_LIBRARY_PDF_TIMEOUT', 120),
         ],
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Drag and drop
+    |--------------------------------------------------------------------------
+    |
+    | Lets users drag a file or a folder onto another folder (or a breadcrumb
+    | entry, including the root) in the media library page to move it. The
+    | "Move" modal keeps working either way. Set to false to turn it off.
+    |
+    */
+
+    'drag_and_drop' => (bool) env('MEDIA_LIBRARY_DRAG_AND_DROP', true),
 ];

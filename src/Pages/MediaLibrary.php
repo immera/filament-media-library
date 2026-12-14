@@ -445,6 +445,10 @@ class MediaLibrary extends Page
      */
     public function moveByDrop(string $type, int $id, ?int $targetFolderId): void
     {
+        if (! config('filament-media-library.drag_and_drop', true)) {
+            return;
+        }
+
         $target = $targetFolderId === null ? null : MediaLibraryFolder::find($targetFolderId);
 
         if ($targetFolderId !== null && ! $target) {

@@ -5,10 +5,11 @@
         $items = $this->getItems();
         $sections = $this->getItemSections($items);
         $selectedItem = $this->getSelectedItem();
+        $dragAndDrop = (bool) config('filament-media-library.drag_and_drop', true);
     @endphp
 
     <div
-        x-data="{ drag: null, over: null }"
+        x-data="{ drag: null, over: null, dnd: @js($dragAndDrop) }"
         class="flex flex-col gap-6 lg:h-[calc(100dvh-13rem)] lg:min-h-[28rem] lg:-m-1 lg:flex-row lg:items-stretch lg:overflow-hidden lg:p-1"
     >
         <div class="flex min-w-0 flex-1 flex-col lg:min-h-0">
@@ -117,18 +118,18 @@ x-on:drop.prevent="if (drag && over === 'crumb-{{ $crumb->id }}') { $wire.moveBy
                         @foreach ($folders as $folder)
                             <div
                                 wire:key="folder-{{ $folder->id }}"
-                                draggable="true"
-                                x-on:dragstart="drag = { type: 'folder', id: {{ $folder->id }} }; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', 'folder:{{ $folder->id }}')"
+                                x-bind:draggable="dnd"
+                                x-on:dragstart="if (!dnd) return; drag = { type: 'folder', id: {{ $folder->id }} }; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', 'folder:{{ $folder->id }}')"
                                 x-on:dragend="drag = null; over = null"
                                 x-bind:class="drag && drag.type === 'folder' && drag.id === {{ $folder->id }} && 'opacity-40'"
                                 class="flex flex-col items-start gap-1 transition-opacity duration-150"
                             >
                                 <div
                                     x-on:dragover.prevent="if (drag && !(drag.type === 'folder' && drag.id === {{ $folder->id }})) { over = 'folder-{{ $folder->id }}' }"
-x-on:dragleave="if (over === 'folder-{{ $folder->id }}') over = null"
-x-on:drop.prevent="if (drag && over === 'folder-{{ $folder->id }}') { $wire.moveByDrop(drag.type, drag.id, {{ $folder->id }}) }; drag = null; over = null"
+                                    x-on:dragleave="if (over === 'folder-{{ $folder->id }}') over = null"
+                                    x-on:drop.prevent="if (drag && over === 'folder-{{ $folder->id }}') { $wire.moveByDrop(drag.type, drag.id, {{ $folder->id }}) }; drag = null; over = null"
                                     x-bind:class="over === 'folder-{{ $folder->id }}' && 'bg-primary-500/20 ring-2 ring-primary-500'"
-                                    class="relative flex aspect-square w-full items-center justify-center rounded-lg bg-gray-50 transition duration-150 dark:bg-white/5"
+                                    class="relative flex aspect-square w-full items-center justify-center rounded-lg bg-primary-500/10 transition duration-150 dark:bg-white/5"
                                 >
                                     <button
                                         type="button"
@@ -214,8 +215,8 @@ x-on:drop.prevent="if (drag && over === 'folder-{{ $folder->id }}') { $wire.move
 
                                     <div
                                         wire:key="item-{{ $item->id }}"
-                                        draggable="true"
-                                        x-on:dragstart="drag = { type: 'item', id: {{ $item->id }} }; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', 'item:{{ $item->id }}')"
+                                        x-bind:draggable="dnd"
+                                        x-on:dragstart="if (!dnd) return; drag = { type: 'item', id: {{ $item->id }} }; $event.dataTransfer.effectAllowed = 'move'; $event.dataTransfer.setData('text/plain', 'item:{{ $item->id }}')"
                                         x-on:dragend="drag = null; over = null"
                                         x-bind:class="drag && drag.type === 'item' && drag.id === {{ $item->id }} && 'opacity-40'"
                                         class="transition-opacity duration-150"
@@ -411,7 +412,7 @@ x-on:drop.prevent="if (drag && over === 'folder-{{ $folder->id }}') { $wire.move
                         <x-filament::button
                             wire:click="mountAction('deleteItem', { item: {{ $selectedItem->id }} })"
                             class="flex-1 justify-center"
-                            style="background-color: #3f3f46 !important; border-color: #3f3f46 !important;"
+                            style="background-color: #3f3f46 !important; border-color: #3f3f46 !important; color: #fff !important;"
                         >
                             {{ ucfirst(__('remove')) }}
                         </x-filament::button>
