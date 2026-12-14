@@ -115,7 +115,7 @@
                         wire:click="openFolder({{ $folder->id }})"
                         class="flex flex-col items-start gap-1 text-start"
                     >
-                        <div class="flex aspect-square w-full items-center justify-center rounded-lg bg-gray-50 dark:bg-white/5">
+                        <div class="flex aspect-square w-full items-center justify-center rounded-lg bg-primary-500/10 dark:bg-white/5">
                             <x-heroicon-s-folder class="h-14 w-14 text-primary-500" />
                         </div>
 
