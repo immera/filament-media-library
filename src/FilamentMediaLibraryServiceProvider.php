@@ -26,6 +26,7 @@ class FilamentMediaLibraryServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'filament-media-library');
+        $this->loadJsonTranslationsFrom(__DIR__.'/../resources/lang');
 
         FilamentAsset::register([
             Css::make('filament-media-library-styles', __DIR__.'/../resources/dist/filament-media-library.css'),
