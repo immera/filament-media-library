@@ -176,6 +176,13 @@ Images require the `imagick` PHP extension (skipped without it). If `max_bytes` 
 >
 > The compressor works on files already received by PHP, so `upload_max_filesize`, `post_max_size` and Spatie's `max_file_size` still apply. Raising them only makes sense if the server has enough memory to decode the images.
 
+### Color profiles (CMYK and wide-gamut images)
+
+Images exported for print (CMYK, e.g. from Photoshop with a SWOP profile) or with a wide-gamut profile (Adobe RGB, Display P3) look wrong in browsers once their ICC profile is removed: CMYK shows green/blue-shifted colors and wide-gamut images look dull. Before metadata is stripped, the compressor converts these images to **sRGB using the embedded profile** (the sRGB 2014 profile from the International Color Consortium is bundled in `resources/icc/`). Such a conversion is always applied, even when the result is not smaller than the original. Plain sRGB images are not affected.
+
+- With compression disabled, or without the `imagick` extension, CMYK originals are stored as-is and may show wrong colors in thumbnails. Set `IMAGE_DRIVER=imagick` in your Spatie Media Library config so thumbnails are generated with Imagick.
+- Files that were already processed by a version without this fix (CMYK saved without its profile) cannot be recovered; re-upload the original export.
+
 Publish the config to change the settings:
 
 ```bash

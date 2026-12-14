@@ -87,7 +87,9 @@ class MediaCompressor
             $originalSize = filesize($tmp);
             $result = $this->compressFile($tmp, $mime);
 
-            if ($result === null || filesize($result['file']) === 0 || filesize($result['file']) >= $originalSize) {
+            $forced = (bool) ($result['forced'] ?? false);
+
+            if ($result === null || filesize($result['file']) === 0 || (! $forced && filesize($result['file']) >= $originalSize)) {
                 $result && @unlink($result['file']);
 
                 return null;
@@ -179,6 +181,10 @@ class MediaCompressor
                 $image->autoOrient();
             }
 
+            // CMYK / wide-gamut images must be converted to sRGB BEFORE the ICC profile is
+            // stripped, otherwise browsers render the raw values with the wrong colors.
+            $colorConverted = $this->toSrgb($image);
+
             if ($config['strip_metadata'] ?? true) {
                 $image->stripImage();
             }
@@ -216,10 +222,38 @@ class MediaCompressor
             $out = tempnam(sys_get_temp_dir(), 'fmlo');
             file_put_contents($out, $blob);
 
-            return ['file' => $out, 'mime' => $mime];
+            return ['file' => $out, 'mime' => $mime, 'forced' => $colorConverted];
         } finally {
             $image->clear();
         }
+    }
+
+    /**
+     * Convert CMYK (or any image with a non-sRGB ICC profile) to sRGB, honoring the
+     * embedded profile. Returns true when the pixels were converted.
+     */
+    protected function toSrgb(Imagick $image): bool
+    {
+        $isCmyk = $image->getImageColorspace() === Imagick::COLORSPACE_CMYK;
+        $profiles = $image->getImageProfiles('icc', true);
+        $hasProfile = isset($profiles['icc']);
+
+        if (! $isCmyk && ! $hasProfile) {
+            return false;
+        }
+
+        $srgb = __DIR__.'/../../resources/icc/sRGB2014.icc';
+
+        if ($hasProfile && is_file($srgb)) {
+            // converts from the embedded profile to sRGB
+            $image->profileImage('icc', file_get_contents($srgb));
+        }
+
+        if ($image->getImageColorspace() !== Imagick::COLORSPACE_SRGB) {
+            $image->transformImageColorspace(Imagick::COLORSPACE_SRGB);
+        }
+
+        return $isCmyk || $hasProfile;
     }
 
     protected function fit(Imagick $image, int $maxDimension): void
